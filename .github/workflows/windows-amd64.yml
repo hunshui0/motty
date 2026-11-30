@@ -1,0 +1,108 @@
+name: Windows amd64 package
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-amd64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Windows amd64 installer & portable
+    if: github.repository == 'hunshui0/motty'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: motty
+
+      - name: Resolve pinned viva commit
+        id: viva
+        run: |
+          ref=$(sed -n 's/^[[:space:]]*VIVA_REF:[[:space:]]*\([0-9a-f]\{7,40\}\).*/\1/p' motty/.github/workflows/tests.yml | head -1)
+          if [ -z "$ref" ]; then
+            ref="main"
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "Using vivaui/viva @ $ref"
+
+      - uses: actions/checkout@v7
+        with:
+          repository: vivaui/viva
+          ref: ${{ steps.viva.outputs.ref }}
+          path: viva
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: motty/go.mod
+          cache-dependency-path: motty/go.sum
+
+      - name: Run encoding & toolbar tests
+        working-directory: motty
+        run: |
+          go test ./internal/i18n ./internal/charset
+          go test -v ./internal/workbench -run "Encoding|MoshSessionDisablesLiveEncodingSwitch|TestTerminalToolbarDefaultOrderMatchesTheRail|TestRightClickOpensTheTerminalMenuAtThePointer|TestToolbarDockPresenceMatchesThePaintedTerminalTools|TestToolbarSettingsPaintReusesItsLabelsAndRows"
+
+      - name: Install NSIS
+        run: |
+          choco install nsis -y --no-progress
+          echo "C:\Program Files (x86)\NSIS" >> "$GITHUB_PATH"
+          "/c/Program Files (x86)/NSIS/makensis.exe" -VERSION
+
+      - name: Build viva CLI
+        working-directory: viva
+        run: |
+          go build -o "$RUNNER_TEMP/viva-cli.exe" ./cmd/viva
+
+      - name: Build Windows amd64 installer and portable zip
+        working-directory: motty
+        run: |
+          set -euo pipefail
+          commit=$(git rev-parse HEAD)
+          commit_time=$(git show -s --format=%cI HEAD)
+          version=$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' viva.toml | head -1)
+          out="$RUNNER_TEMP/packages"
+          program="$RUNNER_TEMP/program/motty.exe"
+          mkdir -p "$out" "$(dirname "$program")"
+
+          "$RUNNER_TEMP/viva-cli.exe" build --target windows --arch amd64 -o "$program"
+          go run ./tools/checkbuild -program "$program" -revision "$commit" -time "$commit_time" -target windows -arch amd64
+
+          conpty=(
+            --file "internal/localshell/conpty/LICENSE.txt=conpty/LICENSE.txt"
+            --file "internal/localshell/conpty/x64/arm64/OpenConsole.exe=conpty/x64/arm64/OpenConsole.exe"
+            --file "internal/localshell/conpty/x64/conpty.dll=conpty/x64/conpty.dll"
+            --file "internal/localshell/conpty/x64/x64/OpenConsole.exe=conpty/x64/x64/OpenConsole.exe"
+          )
+          portable=(
+            -file "internal/localshell/conpty/LICENSE.txt=conpty/LICENSE.txt"
+            -file "internal/localshell/conpty/x64/arm64/OpenConsole.exe=conpty/x64/arm64/OpenConsole.exe"
+            -file "internal/localshell/conpty/x64/conpty.dll=conpty/x64/conpty.dll"
+            -file "internal/localshell/conpty/x64/x64/OpenConsole.exe=conpty/x64/x64/OpenConsole.exe"
+          )
+
+          go run ./tools/portablezip -program "$program" -time "$commit_time" \
+            -o "$out/motty-$version-windows-amd64.zip" "${portable[@]}"
+          "$RUNNER_TEMP/viva-cli.exe" package --target windows --arch amd64 --program "$program" \
+            "${conpty[@]}" --format nsis -o "$out"
+
+          ls -lh "$out"
+
+      - name: Upload Windows amd64 packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: motty-windows-amd64
+          path: |
+            ${{ runner.temp }}/packages/motty-*-windows-amd64-setup.exe
+            ${{ runner.temp }}/packages/motty-*-windows-amd64.zip
+          retention-days: 14
