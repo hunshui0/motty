@@ -158,8 +158,8 @@ func TestLiveEncodingSwitchDecodesAfterCtrlLAndEncodesInput(t *testing.T) {
 	if session.term.encoding != "GB18030" || session.host.Encoding != "GB18030" {
 		t.Fatalf("session encoding = (%q, %q), want GB18030", session.term.encoding, session.host.Encoding)
 	}
-	if state.hosts[0].Encoding != "" {
-		t.Fatalf("saved host encoding was mutated to %q", state.hosts[0].Encoding)
+	if state.hosts[0].Encoding != "GB18030" {
+		t.Fatalf("saved host encoding = %q, want GB18030", state.hosts[0].Encoding)
 	}
 	if !strings.Contains(state.status, "GB18030") {
 		t.Fatalf("status = %q, want GB18030 mention", state.status)
@@ -249,8 +249,8 @@ func TestTerminalToolbarEncodingMenuSwitchesLiveSession(t *testing.T) {
 		t.Fatalf("encoding = %q, want GBK", state.sessions[0].term.encoding)
 	}
 	tool, ok = offeredTerminalTool(state, hitTerminalEncoding)
-	if !ok || tool.style != iconButtonActive || !strings.Contains(tool.hint, "GBK") {
-		t.Fatalf("active GBK encoding tool = %+v", tool)
+	if !ok || tool.style != iconButtonQuiet || !strings.Contains(tool.hint, "GBK") {
+		t.Fatalf("GBK encoding tool = %+v, want quiet style with GBK hint", tool)
 	}
 }
 

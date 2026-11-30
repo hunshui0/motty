@@ -68,7 +68,16 @@ func (state *State) setSessionEncoding(session *Session, encoding string) bool {
 	}
 	canonical := hostEncoding(encoding)
 	session.term.setEncoding(canonical)
-	session.host.Encoding = canonical
+	if index := state.hostIndex(session.HostID); index >= 0 {
+		updated := state.hosts[index]
+		if updated.Encoding != canonical {
+			updated.Encoding = canonical
+			state.replaceHost(index, state.hosts[index], updated)
+			state.save()
+		}
+	} else {
+		session.host.Encoding = canonical
+	}
 	session.reusePolicy = reusePolicyFor(session.host)
 	state.fitTerminal(session)
 	state.status = fmt.Sprintf(state.messages.Tools.StatusEncodingFmt, pickerEncodingValue(canonical))
