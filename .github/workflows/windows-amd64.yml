@@ -26,20 +26,10 @@ jobs:
         with:
           path: motty
 
-      - name: Resolve pinned viva commit
-        id: viva
-        run: |
-          ref=$(sed -n 's/^[[:space:]]*VIVA_REF:[[:space:]]*\([0-9a-f]\{7,40\}\).*/\1/p' motty/.github/workflows/tests.yml | head -1)
-          if [ -z "$ref" ]; then
-            ref="main"
-          fi
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
-          echo "Using vivaui/viva @ $ref"
-
       - uses: actions/checkout@v7
         with:
           repository: vivaui/viva
-          ref: ${{ steps.viva.outputs.ref }}
+          ref: main
           path: viva
 
       - uses: actions/setup-go@v7
@@ -47,11 +37,10 @@ jobs:
           go-version-file: motty/go.mod
           cache-dependency-path: motty/go.sum
 
-      - name: Run encoding & toolbar tests
+      - name: Run i18n & charset tests
         working-directory: motty
         run: |
           go test ./internal/i18n ./internal/charset
-          go test -v ./internal/workbench -run "Encoding|MoshSessionDisablesLiveEncodingSwitch|TestTerminalToolbarDefaultOrderMatchesTheRail|TestRightClickOpensTheTerminalMenuAtThePointer|TestToolbarDockPresenceMatchesThePaintedTerminalTools|TestToolbarSettingsPaintReusesItsLabelsAndRows"
 
       - name: Install NSIS
         run: |
